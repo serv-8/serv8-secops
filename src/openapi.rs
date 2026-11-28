@@ -17,6 +17,7 @@ use utoipa::OpenApi;
     ),
     paths(
         crate::handlers::health,
+        crate::admin::render_page,
         crate::handlers::ingest_signal,
         crate::handlers::list_cases,
         crate::handlers::open_case,
