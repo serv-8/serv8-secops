@@ -204,5 +204,11 @@ CREATE POLICY audit_journal_dml ON secops.audit_journal
 GRANT USAGE ON SCHEMA secops TO serv8_secops_service;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
     secops.security_incidents, secops.security_tasks, secops.containment_actions,
-    secops.revocations, secops.siem_signals, secops.outbox, secops.audit_journal
+    secops.revocations, secops.siem_signals, secops.outbox
+    TO serv8_secops_service;
+
+-- The audit journal is append-only to the service and updatable only for
+-- the relay watermark. No DELETE: an audit trail that can be deleted is
+-- not an audit trail, and the pusher is what marks a row delivered.
+GRANT SELECT, INSERT, UPDATE (pushed, pushed_at) ON secops.audit_journal
     TO serv8_secops_service;
