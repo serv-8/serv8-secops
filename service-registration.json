@@ -1,0 +1,17 @@
+{
+  "vertical": "serv8",
+  "services": [
+    {
+      "service_type": "serv8:secops",
+      "binary": "serv8-secops",
+      "subdomain": "secops",
+      "health_path": "/v1/health",
+      "exposure": "internal",
+      "start_priority": 30,
+      "telemetry_property": {
+        "slug": "secops",
+        "name": "Serv8:SecOps Telemetry"
+      }
+    }
+  ]
+}
