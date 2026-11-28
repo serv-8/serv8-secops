@@ -17,6 +17,7 @@ use utoipa::OpenApi;
     ),
     paths(
         crate::handlers::health,
+        crate::status::operational_status,
         crate::admin::render_page,
         crate::handlers::ingest_signal,
         crate::handlers::list_cases,
@@ -29,6 +30,7 @@ use utoipa::OpenApi;
         crate::handlers::list_revocations,
     ),
     components(schemas(
+        crate::status::OperationalStatus,
         crate::handlers::SignalBody,
         crate::handlers::CaseView,
         crate::handlers::OpenCaseBody,
@@ -38,6 +40,7 @@ use utoipa::OpenApi;
     )),
     tags(
         (name = "health", description = "Liveness"),
+        (name = "status", description = "Operational lags"),
         (name = "signals", description = "Signal ingest"),
         (name = "cases", description = "Security cases"),
         (name = "containment", description = "Containment and revocation"),
