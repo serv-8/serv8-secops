@@ -1,0 +1,653 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Serv8:SecOps",
+    "description": "Security cases that separate where the case is from what it turned out to be, work items, and containment actions that never execute without a recorded approval.",
+    "license": {
+      "name": "Apache-2.0"
+    },
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/v1/admin/ui/{page}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Render one page definition.",
+        "description": "An unknown route is a 404 rather than a blank page, because Dash builds its\nsidebar from the same list and a route that is not in it is a bug rather than a\nuser gesture.",
+        "operationId": "render_page",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "description": "Page route",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page definition"
+          },
+          "404": {
+            "description": "No such page"
+          }
+        },
+        "security": [
+          {
+            "serv8:secops:admin": []
+          }
+        ]
+      }
+    },
+    "/v1/containment/{id}/approve": {
+      "post": {
+        "tags": [
+          "containment"
+        ],
+        "summary": "Approve a containment action.",
+        "description": "The approval names the analyst. Execution is a separate, recorded act.",
+        "operationId": "approve_containment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Action id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approved"
+          },
+          "404": {
+            "description": "No proposed action with this id"
+          }
+        },
+        "security": [
+          {
+            "serv8:secops:containment:propose": []
+          }
+        ]
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Liveness probe.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Service is alive"
+          }
+        }
+      }
+    },
+    "/v1/internal/approvals/{id}/apply": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Record the outcome of an approved containment action.",
+        "operationId": "apply_containment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Action id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainmentOutcomeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded"
+          },
+          "409": {
+            "description": "The action was not approved"
+          }
+        },
+        "security": [
+          {
+            "serv8:secops:internal:execute": []
+          }
+        ]
+      }
+    },
+    "/v1/internal/status": {
+      "get": {
+        "tags": [
+          "status"
+        ],
+        "summary": "Report the operational lags.",
+        "description": "Read-only and cheap: three aggregate queries over indexed predicates. It is\nsafe to poll on a short interval, which is what makes it useful as a health\nsignal rather than something an operator remembers to look at.",
+        "operationId": "operational_status",
+        "responses": {
+          "200": {
+            "description": "Operational lag report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/revocations": {
+      "get": {
+        "tags": [
+          "containment"
+        ],
+        "summary": "List the revocation ledger.",
+        "operationId": "list_revocations",
+        "responses": {
+          "200": {
+            "description": "Revocations by identity-plane reference"
+          }
+        },
+        "security": [
+          {
+            "serv8:secops:revocation:read": []
+          }
+        ]
+      }
+    },
+    "/v1/security-incidents": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "List security cases.",
+        "operationId": "list_cases",
+        "responses": {
+          "200": {
+            "description": "Cases"
+          }
+        },
+        "security": [
+          {
+            "serv8:secops:incident:read": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Open a suspected case.",
+        "description": "A suspected case is not a confirmed one: confirmation requires a human\nanalyst, and this endpoint never sets a verdict.",
+        "operationId": "open_case",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenCaseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Opened, suspected"
+          },
+          "400": {
+            "description": "Unknown severity"
+          }
+        },
+        "security": [
+          {
+            "serv8:secops:incident:create": []
+          }
+        ]
+      }
+    },
+    "/v1/security-incidents/{id}/confirm": {
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Confirm a suspected case.",
+        "description": "Only a human analyst confirms. The analyst's identity is the authority, and\nthe confirmation emits the event that escalates the case.",
+        "operationId": "confirm_case",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Case id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Confirmed"
+          },
+          "404": {
+            "description": "No such open case"
+          }
+        },
+        "security": [
+          {
+            "serv8:secops:incident:confirm": []
+          }
+        ]
+      }
+    },
+    "/v1/security-incidents/{id}/containment": {
+      "post": {
+        "tags": [
+          "containment"
+        ],
+        "summary": "Propose a containment action.",
+        "description": "The action is proposed, never applied. Execution requires an approval, and\nthere is no severity or category that changes that.",
+        "operationId": "propose_containment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Case id",
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainmentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Proposed"
+          },
+          "400": {
+            "description": "Unknown containment kind"
+          },
+          "409": {
+            "description": "An action is already in flight for this case"
+          }
+        },
+        "security": [
+          {
+            "serv8:secops:containment:propose": []
+          }
+        ]
+      }
+    },
+    "/v1/security-incidents/{id}/resolve": {
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Conclude a case with its verdict.",
+        "description": "The state and the verdict are written in one act: a case is never resolved\nwithout a verdict, and a verdict is never set before resolution.",
+        "operationId": "resolve_case",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Case id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveCaseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Concluded"
+          },
+          "409": {
+            "description": "The case is already concluded"
+          },
+          "422": {
+            "description": "A duplicated verdict needs the case it duplicates"
+          }
+        },
+        "security": [
+          {
+            "serv8:secops:incident:confirm": []
+          }
+        ]
+      }
+    },
+    "/v1/signals": {
+      "post": {
+        "tags": [
+          "signals"
+        ],
+        "summary": "Ingest a SIEM or EDR signal.",
+        "description": "The source is stamped from the authenticated client, never from the payload: a\nsignal that names its own source could impersonate another system.",
+        "operationId": "ingest_signal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Ingested"
+          }
+        },
+        "security": [
+          {
+            "serv8:secops:signal:write": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CaseView": {
+        "type": "object",
+        "description": "A security case as the API exposes it.",
+        "required": [
+          "id",
+          "title",
+          "state",
+          "severity"
+        ],
+        "properties": {
+          "analyst_sub": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The accountable analyst."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The case."
+          },
+          "severity": {
+            "type": "string",
+            "description": "How bad it is."
+          },
+          "state": {
+            "type": "string",
+            "description": "Where it is."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its summary."
+          },
+          "verdict": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it turned out to be, once concluded."
+          }
+        }
+      },
+      "ContainmentBody": {
+        "type": "object",
+        "description": "The body for proposing containment.",
+        "required": [
+          "kind",
+          "target"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`token_revoke`, `account_disable`, `endpoint_isolate` or `credential_rotate`."
+          },
+          "target": {
+            "description": "What the action acts on."
+          }
+        }
+      },
+      "ContainmentOutcomeBody": {
+        "type": "object",
+        "description": "The body for recording a containment outcome.",
+        "required": [
+          "succeeded",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "What happened."
+          },
+          "succeeded": {
+            "type": "boolean",
+            "description": "Whether the action succeeded."
+          }
+        }
+      },
+      "OpenCaseBody": {
+        "type": "object",
+        "description": "The body for opening a case from a signal.",
+        "required": [
+          "title",
+          "severity"
+        ],
+        "properties": {
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The category."
+          },
+          "evidence_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the evidence lives."
+          },
+          "severity": {
+            "type": "string",
+            "description": "How bad it looks."
+          },
+          "title": {
+            "type": "string",
+            "description": "A summary."
+          }
+        }
+      },
+      "OperationalStatus": {
+        "type": "object",
+        "description": "The operational lag report.",
+        "required": [
+          "service",
+          "outbox_pending",
+          "outbox_exhausted",
+          "journal_pending",
+          "dlq_depth",
+          "degraded"
+        ],
+        "properties": {
+          "consumer_lag_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long since the service last took in an external signal, in seconds.\n\n`None` for a service that takes no external signal stream. That is the\nhonest answer: a zero would claim a check nobody performs."
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "Whether any of the three lags has crossed its warning threshold."
+          },
+          "dlq_depth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The depth of the dead-letter queue, when this service declares one.\n\nA depth rather than a flag: a queue with one stuck message is a puzzle and\na queue with ten thousand is an outage, and the two want different\nattention.",
+            "minimum": 0
+          },
+          "journal_lag_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The oldest unpushed audit row, in seconds."
+          },
+          "journal_pending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many audit rows are waiting.",
+            "minimum": 0
+          },
+          "outbox_exhausted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many have exhausted their retry budget.",
+            "minimum": 0
+          },
+          "outbox_lag_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The oldest unrelayed event, in seconds.\n\n`None` means nothing is waiting, which is the healthy answer and is\ndifferent from zero - zero would mean the oldest event has just arrived."
+          },
+          "outbox_pending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many events are waiting.",
+            "minimum": 0
+          },
+          "service": {
+            "type": "string",
+            "description": "The service that answered."
+          }
+        }
+      },
+      "ResolveCaseBody": {
+        "type": "object",
+        "description": "The body for concluding a case.",
+        "required": [
+          "verdict"
+        ],
+        "properties": {
+          "duplicates_case_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The case this one duplicates, required for a duplicated verdict."
+          },
+          "verdict": {
+            "type": "string",
+            "description": "`true_positive`, `false_positive`, `indeterminate`, `other` or `duplicated`."
+          }
+        }
+      },
+      "SignalBody": {
+        "type": "object",
+        "description": "The body for ingesting a signal.",
+        "required": [
+          "payload"
+        ],
+        "properties": {
+          "correlation_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Groups several signals into one candidate."
+          },
+          "payload": {
+            "description": "The signal payload."
+          },
+          "rule_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The detection rule that fired."
+          },
+          "severity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reported severity."
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Liveness"
+    },
+    {
+      "name": "status",
+      "description": "Operational lags"
+    },
+    {
+      "name": "signals",
+      "description": "Signal ingest"
+    },
+    {
+      "name": "cases",
+      "description": "Security cases"
+    },
+    {
+      "name": "containment",
+      "description": "Containment and revocation"
+    },
+    {
+      "name": "internal",
+      "description": "Execution callbacks"
+    }
+  ]
+}
