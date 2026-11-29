@@ -87,16 +87,88 @@ const POLICIES: &[PolicySetDecl] = &[PolicySetDecl {
     policies: r#"
 permit(
     principal,
-    action,
+    action == Action::"serv8:secops:signal:write",
+    resource
+) when {
+    principal.scopes.contains("serv8:secops:signal:write")
+    || principal.scopes.contains("serv8:secops:admin")
+};
+
+permit(
+    principal,
+    action == Action::"serv8:secops:incident:read",
     resource
 ) when {
     principal.env_id != ""
-    && principal.scopes.contains("serv8:secops:admin")
+    && (principal.scopes.contains("serv8:secops:incident:read")
+        || principal.scopes.contains("serv8:secops:admin"))
+};
+
+permit(
+    principal,
+    action == Action::"serv8:secops:incident:create",
+    resource
+) when {
+    principal.scopes.contains("serv8:secops:incident:create")
+    || principal.scopes.contains("serv8:secops:admin")
+};
+
+permit(
+    principal,
+    action == Action::"serv8:secops:incident:confirm",
+    resource
+) when {
+    principal.scopes.contains("serv8:secops:incident:confirm")
+    || principal.scopes.contains("serv8:secops:admin")
+};
+
+permit(
+    principal,
+    action == Action::"serv8:secops:containment:propose",
+    resource
+) when {
+    principal.scopes.contains("serv8:secops:containment:propose")
+    || principal.scopes.contains("serv8:secops:admin")
+};
+
+permit(
+    principal,
+    action == Action::"serv8:secops:revocation:read",
+    resource
+) when {
+    principal.env_id != ""
+    && (principal.scopes.contains("serv8:secops:revocation:read")
+        || principal.scopes.contains("serv8:secops:admin"))
+};
+
+permit(
+    principal,
+    action == Action::"serv8:secops:task:write",
+    resource
+) when {
+    principal.scopes.contains("serv8:secops:task:write")
+    || principal.scopes.contains("serv8:secops:admin")
+};
+
+permit(
+    principal,
+    action == Action::"serv8:secops:internal:execute",
+    resource
+) when {
+    principal.scopes.contains("serv8:secops:internal:execute")
 };
 "#,
     schema: Some(
         r#"entity User { scopes: Set<String>, env_id: String };
-entity Resource;"#,
+entity Resource;
+action "serv8:secops:containment:propose" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:secops:incident:confirm" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:secops:incident:create" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:secops:incident:read" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:secops:internal:execute" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:secops:revocation:read" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:secops:signal:write" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:secops:task:write" appliesTo { principal: [User], resource: [Resource] };"#,
     ),
     mode: "enforced",
     default_enabled: true,
