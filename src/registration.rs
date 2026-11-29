@@ -28,6 +28,8 @@ const ADMIN_PAGES: &[sentin8::registration::AdminUiPage] = &[sentin8::registrati
 }];
 
 const SQL_1_INIT: &str = include_str!("../sql/init.sql");
+const SQL_2_CONTAINMENT_PROPOSER: &str =
+    include_str!("../sql/0002_containment_proposer.sql");
 
 const PG_ROLES: &[PgRole] = &[PgRole {
     scope: "serv8:secops:read,serv8:secops:write",
@@ -195,11 +197,18 @@ pub fn print(section: Option<String>) -> anyhow::Result<()> {
             service_flag: "serv8_secops",
             pages: ADMIN_PAGES,
         }),
-        sql_migrations: vec![SqlMigration {
-            version: 1,
-            name: "init",
-            sql: SQL_1_INIT,
-        }],
+        sql_migrations: vec![
+            SqlMigration {
+                version: 1,
+                name: "init",
+                sql: SQL_1_INIT,
+            },
+            SqlMigration {
+                version: 2,
+                name: "containment_proposer",
+                sql: SQL_2_CONTAINMENT_PROPOSER,
+            },
+        ],
         pg_roles: PG_ROLES,
         policies: POLICIES,
         relations: &[],

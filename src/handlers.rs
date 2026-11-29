@@ -41,7 +41,12 @@ impl sentin8::shield::admin::HasPolicyAdmin for AppState {
 }
 
 /// Standard database error mapping - never leaks SQL internals.
-fn err_db<E>(_e: E) -> (StatusCode, String) {
+fn err_db<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
+    // The cause is logged, not discarded: a swallowed error turned every
+    // storage failure into an opaque 500 and made the defect invisible in the
+    // service log. The response body stays generic; the operator keeps the
+    // reason.
+    tracing::error!(error = %e, "database error");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         "database error".to_string(),
@@ -537,13 +542,15 @@ pub async fn propose_containment(
         .await
         .map_err(err_db)?;
     let id: Uuid = sqlx::query_scalar(
-        r#"INSERT INTO secops.containment_actions (env_id, incident_id, kind, target)
-           VALUES ($1, $2, $3, $4) RETURNING id"#,
+        r#"INSERT INTO secops.containment_actions
+             (env_id, incident_id, kind, target, proposed_by)
+           VALUES ($1, $2, $3, $4, $5) RETURNING id"#,
     )
     .bind(env_id)
     .bind(case_id)
     .bind(&req.kind)
     .bind(&req.target)
+    .bind(&a.claims.sub)
     .fetch_one(&mut *conn)
     .await
     .map_err(|e| match e {
@@ -562,6 +569,70 @@ pub async fn propose_containment(
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({ "id": id, "state": "proposed" })),
+    ))
+}
+
+/// The containment actions recorded against a case.
+///
+/// A case view has to show what was proposed, who proposed it, who approved it
+/// and what came of it - separation of duties is only auditable if the two
+/// names are readable side by side.
+#[utoipa::path(get, path = "/v1/security-incidents/{id}/containment", tag = "containment",
+    params(("id" = Uuid, Path, description = "Case id")),
+    responses((status = 200, description = "The actions on this case")),
+    security(("serv8:secops:incident:read" = [])))]
+pub async fn list_containment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(case_id): Path<Uuid>,
+) -> Result<Json<Vec<serde_json::Value>>, (StatusCode, String)> {
+    let a =
+        crate::auth::verify_cert_or_token(&state.workload_registry, &state.shell_config, &headers)
+            .await?;
+    let env_id = crate::auth::require_request_env(&headers, &a)?;
+    crate::policy::require(
+        &state.policy,
+        &a,
+        &headers,
+        sentin8::shield::EvalTarget::new("serv8:secops:incident:read"),
+    )
+    .await?;
+
+    let mut conn = state.pool.begin().await.map_err(err_db)?;
+    store::set_tenant_context(&mut conn, env_id, &a)
+        .await
+        .map_err(err_db)?;
+
+    let rows = sqlx::query_as::<_, (Uuid, String, serde_json::Value, String, Option<String>, Option<String>, Option<String>)>(
+        r#"SELECT id, kind, target, state, proposed_by, approved_by, result_detail
+           FROM secops.containment_actions
+           WHERE env_id = $1 AND incident_id = $2
+           ORDER BY created_at DESC"#,
+    )
+    .bind(env_id)
+    .bind(case_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(err_db)?;
+
+    conn.commit().await.map_err(err_db)?;
+
+    Ok(Json(
+        rows.into_iter()
+            .map(
+                |(id, kind, target, state, proposed_by, approved_by, result_detail)| {
+                    serde_json::json!({
+                        "id": id,
+                        "kind": kind,
+                        "target": target,
+                        "state": state,
+                        "proposed_by": proposed_by,
+                        "approved_by": approved_by,
+                        "result_detail": result_detail,
+                    })
+                },
+            )
+            .collect(),
     ))
 }
 
@@ -611,7 +682,22 @@ pub async fn approve_containment(
     .bind(&a.claims.sub)
     .execute(&mut *conn)
     .await
-    .map_err(err_db)?
+    .map_err(|e| match e {
+        // The storage-level separation-of-duties constraint is the control; a
+        // violation here means the approver IS the proposer. That is a
+        // deliberate refusal, not a server fault, so it is answered 403.
+        sqlx::Error::Database(ref db)
+            if db.constraint() == Some("containment_actions_separation_of_duties") =>
+        {
+            (
+                StatusCode::FORBIDDEN,
+                "the analyst who proposed a containment action cannot approve it; \
+                 separation of duties requires a second person"
+                    .to_string(),
+            )
+        }
+        other => err_db(other),
+    })?
     .rows_affected();
 
     if affected == 0 {

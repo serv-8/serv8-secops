@@ -73,7 +73,8 @@ pub fn routes(router: axum::Router<AppState>) -> axum::Router<AppState> {
         )
         .route(
             "/v1/security-incidents/{id}/containment",
-            post(handlers::propose_containment),
+            post(handlers::propose_containment)
+                .get(handlers::list_containment),
         )
         .route(
             "/v1/containment/{id}/approve",
