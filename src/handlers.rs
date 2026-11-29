@@ -273,6 +273,11 @@ pub async fn open_case(
     .await
     .map_err(err_db)?;
 
+    // Commit before returning: the write above is the whole point of the
+    // request, and an uncommitted transaction is rolled back when the
+    // connection returns to the pool.
+    conn.commit().await.map_err(err_db)?;
+
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({ "id": id, "state": "open" })),
@@ -548,6 +553,11 @@ pub async fn propose_containment(
         ),
         other => err_db(other),
     })?;
+
+    // Commit before returning: the write above is the whole point of the
+    // request, and an uncommitted transaction is rolled back when the
+    // connection returns to the pool.
+    conn.commit().await.map_err(err_db)?;
 
     Ok((
         StatusCode::CREATED,
